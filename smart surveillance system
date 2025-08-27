@@ -1,0 +1,40 @@
+#include <opencv2/opencv.hpp>
+#include <stdio.h>
+using namespace cv;
+int main() {
+    VideoCapture cap(0);  // Open Pi Camera (0 for default)
+    if (!cap.isOpened()) {
+        printf("Error: Cannot open camera\n");
+        return -1;
+    }
+    Mat frame, gray, prevGray, diff, thresh;
+    while (true) {
+        cap >> frame;  // Capture frame
+        if (frame.empty()) break;
+        cvtColor(frame, gray, COLOR_BGR2GRAY);   // Convert to grayscale
+        GaussianBlur(gray, gray, Size(21, 21), 0); // Reduce noise
+        if (prevGray.empty()) {
+            gray.copyTo(prevGray);
+            continue;
+        }
+        absdiff(prevGray, gray, diff);   // Find difference between frames
+        threshold(diff, thresh, 25, 255, THRESH_BINARY); // Threshold difference
+        dilate(thresh, thresh, Mat(), Point(-1, -1), 2); // Fill gaps
+        // Find contours (moving objects)
+        std::vector<std::vector<Point>> contours;
+        findContours(thresh, contours, RETR_EXTERNAL, CHAIN_APPROX_SIMPLE);
+        for (size_t i = 0; i < contours.size(); i++) {
+            if (contourArea(contours[i]) < 500) continue; // Ignore small movements
+            Rect bound = boundingRect(contours[i]);
+            rectangle(frame, bound, Scalar(0, 0, 255), 2); // Draw box around motion
+            putText(frame, "Motion Detected", Point(10, 30),
+                    FONT_HERSHEY_SIMPLEX, 1, Scalar(0, 255, 0), 2);
+        }
+        imshow("Surveillance", frame);
+        if (waitKey(30) == 27) break; // Exit if ESC pressed
+        gray.copyTo(prevGray);
+    }
+    cap.release();
+    destroyAllWindows();
+    return 0;
+}
